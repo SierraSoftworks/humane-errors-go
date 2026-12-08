@@ -175,9 +175,12 @@ func (e *humaneError) Display() string {
 		Causes  []error
 	}{
 		Message: e.message,
-		Advice:  e.advice,
 		Causes:  []error{},
 	}
+
+	// Advice is gathered per level, outermost first, and rendered with the
+	// deepest cause's advice first.
+	adviceLevels := [][]string{e.advice}
 
 	cause := e.cause
 	for cause != nil {
@@ -186,10 +189,22 @@ func (e *humaneError) Display() string {
 		if h, ok := cause.(interface {
 			Advice() []string
 		}); ok {
-			context.Advice = append(h.Advice(), context.Advice...)
+			adviceLevels = append(adviceLevels, h.Advice())
 		}
 
 		cause = errors.Unwrap(cause)
+	}
+
+	seen := map[string]struct{}{}
+	for i := len(adviceLevels) - 1; i >= 0; i-- {
+		for _, advice := range adviceLevels[i] {
+			if _, ok := seen[advice]; ok {
+				continue
+			}
+
+			seen[advice] = struct{}{}
+			context.Advice = append(context.Advice, advice)
+		}
 	}
 
 	err := tmpl.Execute(b, context)
