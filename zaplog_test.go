@@ -23,6 +23,23 @@ func TestZapLog(t *testing.T) {
 		assert.Equal(t, expected, zapFields, "the zap log should have the expected fields")
 	})
 
+	t.Run("with Repeated Advice", func(t *testing.T) {
+		errConfigMissing := humane.New("config file not found", "Run `myapp init` to create a default config.")
+		err := humane.Wrap(
+			humane.Wrap(errConfigMissing, "failed to load settings", "check the --config flag", "Run `myapp init` to create a default config."),
+			"Could not start myapp.",
+			"Run `myapp init` to create a default config.",
+		)
+
+		zapFields := humane.Zap(err)
+		assert.Equal(t, 3, len(zapFields), "the zap log should have three fields")
+		assert.Equal(t, zap.Strings("advice", []string{
+			"Run `myapp init` to create a default config.",
+			"check the --config flag",
+		}), zapFields[1], "the zap log should list each piece of advice once")
+		assert.Len(t, zapFields[2].Interface, 2, "the zap log should keep every cause")
+	})
+
 	t.Run("with Normal Error", func(t *testing.T) {
 		expected := []zap.Field{
 			zap.Error(fmt.Errorf("Something went wrong: internal error")),

@@ -197,14 +197,7 @@ func (e *humaneError) Display() string {
 
 	seen := map[string]struct{}{}
 	for i := len(adviceLevels) - 1; i >= 0; i-- {
-		for _, advice := range adviceLevels[i] {
-			if _, ok := seen[advice]; ok {
-				continue
-			}
-
-			seen[advice] = struct{}{}
-			context.Advice = append(context.Advice, advice)
-		}
+		context.Advice = appendUniqueAdvice(context.Advice, seen, adviceLevels[i])
 	}
 
 	err := tmpl.Execute(b, context)
@@ -213,6 +206,21 @@ func (e *humaneError) Display() string {
 	}
 
 	return b.String()
+}
+
+// appendUniqueAdvice appends each piece of advice to dst unless it is already
+// recorded in seen, so advice repeated across a cause chain is reported once.
+func appendUniqueAdvice(dst []string, seen map[string]struct{}, advice []string) []string {
+	for _, a := range advice {
+		if _, ok := seen[a]; ok {
+			continue
+		}
+
+		seen[a] = struct{}{}
+		dst = append(dst, a)
+	}
+
+	return dst
 }
 
 // The Is method tests whether this error is equivalent to another.
