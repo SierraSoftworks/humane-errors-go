@@ -92,6 +92,44 @@ This was caused by:
  - token expired`, err.Display())
 }
 
+func TestErrorDeduplicatesAdvice(t *testing.T) {
+	errConfigMissing := humane.New("config file not found", "Run `myapp init` to create a default config.")
+	err := humane.Wrapf(
+		humane.Wrap(errConfigMissing, "failed to load settings", "Run `myapp init` to create a default config.", "check the --config flag"),
+		"Could not start %s.", "myapp",
+		humane.WithAdvice("Run `myapp init` to create a default config."),
+		humane.WithAdvice("check the --config flag", "see the docs for config locations"),
+	)
+
+	assert.Equal(t, `Could not start myapp.
+
+To fix this, you can try:
+ - Run `+"`myapp init`"+` to create a default config.
+ - check the --config flag
+ - see the docs for config locations
+
+This was caused by:
+ - failed to load settings
+ - config file not found`, err.Display())
+
+	assert.Equal(t, []string{"Run `myapp init` to create a default config.", "check the --config flag", "see the docs for config locations"}, err.Advice(),
+		"Advice() should still return this error's own advice unchanged")
+}
+
+func TestErrorDisplayDoesNotMutateCauseAdvice(t *testing.T) {
+	advice := make([]string, 1, 4)
+	advice[0] = "inner advice"
+	inner := humane.New("inner", advice...)
+	outer := humane.Wrap(inner, "outer", "outer advice")
+
+	_ = outer.Display()
+	_ = outer.Display()
+
+	assert.Equal(t, []string{"inner advice"}, inner.Advice())
+	assert.Equal(t, "inner advice", advice[:cap(advice)][0])
+	assert.Empty(t, advice[:cap(advice)][1], "Display must not write into the cause's advice backing array")
+}
+
 func TestNewf(t *testing.T) {
 	err := humane.Newf("failed to resolve user %s", "alice@example.com",
 		humane.WithAdvice("ensure the user exists"),

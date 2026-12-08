@@ -175,9 +175,12 @@ func (e *humaneError) Display() string {
 		Causes  []error
 	}{
 		Message: e.message,
-		Advice:  e.advice,
 		Causes:  []error{},
 	}
+
+	// Advice is gathered per level, outermost first, and rendered with the
+	// deepest cause's advice first.
+	adviceLevels := [][]string{e.advice}
 
 	cause := e.cause
 	for cause != nil {
@@ -186,10 +189,15 @@ func (e *humaneError) Display() string {
 		if h, ok := cause.(interface {
 			Advice() []string
 		}); ok {
-			context.Advice = append(h.Advice(), context.Advice...)
+			adviceLevels = append(adviceLevels, h.Advice())
 		}
 
 		cause = errors.Unwrap(cause)
+	}
+
+	seen := map[string]struct{}{}
+	for i := len(adviceLevels) - 1; i >= 0; i-- {
+		context.Advice = appendUniqueAdvice(context.Advice, seen, adviceLevels[i])
 	}
 
 	err := tmpl.Execute(b, context)
@@ -198,6 +206,21 @@ func (e *humaneError) Display() string {
 	}
 
 	return b.String()
+}
+
+// appendUniqueAdvice appends each piece of advice to dst unless it is already
+// recorded in seen, so advice repeated across a cause chain is reported once.
+func appendUniqueAdvice(dst []string, seen map[string]struct{}, advice []string) []string {
+	for _, a := range advice {
+		if _, ok := seen[a]; ok {
+			continue
+		}
+
+		seen[a] = struct{}{}
+		dst = append(dst, a)
+	}
+
+	return dst
 }
 
 // The Is method tests whether this error is equivalent to another.

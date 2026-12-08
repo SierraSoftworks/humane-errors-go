@@ -27,11 +27,12 @@ func Zap(e error) []zap.Field {
 		Causes: []error{},
 	}
 
+	seen := map[string]struct{}{}
 	err := e
 	for err != nil {
 		context.Causes = append(context.Causes, err)
 		if c, ok := err.(Error); ok {
-			context.Advice = append(context.Advice, c.Advice()...)
+			context.Advice = appendUniqueAdvice(context.Advice, seen, c.Advice())
 		}
 
 		err = errors.Unwrap(err)
